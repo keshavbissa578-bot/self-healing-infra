@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Self-Healing Infrastructure Dashboard</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #131c31;
+    --panel-2: #19243d;
+    --border: #253352;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --ok: #10b981;
+    --warn: #f59e0b;
+    --crit: #ef4444;
+    --info: #38bdf8;
+    --accent: #6366f1;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+  .container { max-width: 1280px; margin: 0 auto; }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 12px; margin-bottom: 22px;
+  }
+  h1 { margin: 0; font-size: 22px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+  .subtitle { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, a.btn {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
+    cursor: pointer; text-decoration: none; transition: 0.15s;
+  }
+  button:hover, a.btn:hover { background: #223052; border-color: #3b4f7a; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #4f46e5; }
+  button.danger { background: rgba(239,68,68,.15); border-color: rgba(239,68,68,.4); color: #fca5a5; }
+  button.danger:hover { background: rgba(239,68,68,.28); }
+  button.warn { background: rgba(245,158,11,.15); border-color: rgba(245,158,11,.4); color: #fcd34d; }
+  button.warn:hover { background: rgba(245,158,11,.28); }
+  .mode-pill {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+    padding: 3px 8px; border-radius: 999px; background: rgba(99,102,241,.2); color: #a5b4fc; border: 1px solid rgba(99,102,241,.4);
+  }
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+    gap: 12px; margin-bottom: 22px;
+  }
+  .kpi {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+  }
+  .kpi-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+  .kpi-value { font-size: 26px; font-weight: 700; margin-top: 6px; }
+  .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  h2 { font-size: 15px; margin: 22px 0 10px; color: #f1f5f9; }
+  .services-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px;
+  }
+  .svc-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .svc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .svc-name { font-size: 16px; font-weight: 700; }
+  .svc-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .badge {
+    font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; white-space: nowrap;
+  }
+  .badge-HEALTHY { background: rgba(16,185,129,.18); color: #6ee7b7; border: 1px solid rgba(16,185,129,.4); }
+  .badge-DEGRADED, .badge-RECOVERING { background: rgba(245,158,11,.18); color: #fcd34d; border: 1px solid rgba(245,158,11,.4); }
+  .badge-UNHEALTHY, .badge-CIRCUIT_OPEN { background: rgba(239,68,68,.2); color: #fca5a5; border: 1px solid rgba(239,68,68,.45); }
+  .meta-row {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    background: var(--bg); padding: 10px; border-radius: 8px; font-size: 12px;
+  }
+  .meta-label { color: var(--muted); font-size: 10px; text-transform: uppercase; }
+  .msg { font-size: 12px; color: #cbd5e1; background: rgba(255,255,255,.03); padding: 8px 10px; border-radius: 6px; border-left: 3px solid var(--info); }
+  .msg.diag { border-left-color: var(--crit); color: #fecaca; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .two-col { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; margin-top: 10px; }
+  @media (max-width: 960px) { .two-col { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: #0d1526; color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; }
+  .status-pill { padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; }
+  .st-RESOLVED { background: rgba(16,185,129,.2); color: #6ee7b7; }
+  .st-RECOVERING, .st-OPEN, .st-WARNING { background: rgba(245,158,11,.2); color: #fcd34d; }
+  .st-ESCALATED, .st-CRITICAL { background: rgba(239,68,68,.22); color: #fca5a5; }
+  .st-INFO { background: rgba(56,189,248,.2); color: #7dd3fc; }
+  .alert-item { padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 12px; }
+  .alert-title { font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
+  .alert-body { color: var(--muted); margin-top: 3px; }
+  .toast {
+    position: fixed; bottom: 18px; right: 18px; background: #1e293b; color: #f8fafc;
+    border: 1px solid #475569; padding: 10px 14px; border-radius: 8px; font-size: 12px;
+    box-shadow: 0 10px 25px rgba(0,0,0,.4); opacity: 0; pointer-events: none; transition: .2s;
+  }
+  .toast.show { opacity: 1; }
+  code { background: #0b1120; padding: 2px 5px; border-radius: 4px; color: #7dd3fc; font-size: 11px; }
+  .empty { color: var(--muted); padding: 16px; text-align: center; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1><span class="dot"></span> Self-Healing Infrastructure <span id="modePill" class="mode-pill">loading</span></h1>
+      <div class="subtitle">Real-time health monitoring, crash detection, auto-recovery, flapping &amp; circuit breaker control</div>
+    </div>
+    <div class="actions">
+      <button class="primary" onclick="checkAll()">Run Checks Now</button>
+      <button onclick="generateReports()">Save Reports</button>
+      <a class="btn" href="/api/report/html" target="_blank">HTML Report</a>
+      <a class="btn" href="/api/report/markdown" target="_blank">Markdown Report</a>
+      <a class="btn" href="/api/report" target="_blank">JSON Report</a>
+    </div>
+  </header>
+
+  <section class="kpi-grid" id="kpiGrid"></section>
+
+  <h2>Monitored Services</h2>
+  <section class="services-grid" id="servicesGrid"></section>
+
+  <div class="two-col">
+    <div>
+      <h2>Incident History</h2>
+      <div class="panel">
+        <table>
+          <thead><tr><th>ID</th><th>Service</th><th>Failure</th><th>Exit</th><th>Status</th><th>Tries</th><th>Downtime</th></tr></thead>
+          <tbody id="incidentsBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div>
+      <h2>Recent Alerts</h2>
+      <div class="panel" id="alertsList"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let toastTimer;
+function notify(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+async function api(url, method='GET') {
+  const res = await fetch(url, { method });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+  return data;
+}
+
+async function checkAll() {
+  await api('/api/check-all', 'POST');
+  notify('Health checks executed for all services.');
+  refresh();
+}
+
+async function checkOne(name) {
+  await api(`/api/services/${encodeURIComponent(name)}/check`, 'POST');
+  notify(`Checked ${name}.`);
+  refresh();
+}
+
+async function resetCB(name) {
+  await api(`/api/services/${encodeURIComponent(name)}/reset`, 'POST');
+  notify(`Circuit breaker reset for ${name}.`);
+  refresh();
+}
+
+async function injectFault(name, fault) {
+  try {
+    const res = await api(`/api/services/${encodeURIComponent(name)}/fault/${encodeURIComponent(fault)}`, 'POST');
+    notify(res.message);
+    refresh();
+  } catch (e) {
+    notify('Error: ' + e.message);
+  }
+}
+
+async function generateReports() {
+  const res = await api('/api/report/generate', 'POST');
+  notify(`Saved JSON, Markdown & HTML reports to reports/`);
+}
+
+function renderKPIs(s) {
+  document.getElementById('kpiGrid').innerHTML = `
+    <div class="kpi"><div class="kpi-label">Overall Uptime</div><div class="kpi-value" style="color:${s.overall_uptime_percent>=95?'#6ee7b7':'#fcd34d'}">${s.overall_uptime_percent}%</div><div class="kpi-sub">${s.total_health_checks} health checks</div></div>
+    <div class="kpi"><div class="kpi-label">Auto-Recovery Rate</div><div class="kpi-value">${s.auto_recovery_rate_percent}%</div><div class="kpi-sub">${s.resolved_incidents} resolved / ${s.total_incidents} total</div></div>
+    <div class="kpi"><div class="kpi-label">MTTR</div><div class="kpi-value">${s.mttr_seconds}s</div><div class="kpi-sub">Mean Time To Recovery</div></div>
+    <div class="kpi"><div class="kpi-label">MTBF</div><div class="kpi-value">${s.mtbf_seconds}s</div><div class="kpi-sub">Mean Time Between Failures</div></div>
+    <div class="kpi"><div class="kpi-label">Escalated</div><div class="kpi-value" style="color:${s.escalated_incidents>0?'#fca5a5':'#e2e8f0'}">${s.escalated_incidents}</div><div class="kpi-sub">Circuit breaker open</div></div>
+    <div class="kpi"><div class="kpi-label">Alerts Logged</div><div class="kpi-value">${s.total_alerts_logged}</div><div class="kpi-sub">${s.flapping_incidents} flapping incidents</div></div>
+  `;
+}
+
+function renderServices(services, simEnabled) {
+  document.getElementById('servicesGrid').innerHTML = services.map(svc => {
+    const chaosButtons = simEnabled ? `
+      <button class="danger" onclick="injectFault('${esc(svc.name)}','crash')">Crash (1)</button>
+      <button class="danger" onclick="injectFault('${esc(svc.name)}','oom')">OOM (137)</button>
+      <button class="warn" onclick="injectFault('${esc(svc.name)}','unhealthy')">HTTP 500</button>
+      <button class="warn" onclick="injectFault('${esc(svc.name)}','hang')">Hang</button>
+      <button class="warn" onclick="injectFault('${esc(svc.name)}','memory_spike')">Mem Spike</button>
+      <button class="danger" onclick="injectFault('${esc(svc.name)}','persistent_crash')">Crash Loop</button>
+    ` : '';
+    const resetBtn = (svc.state === 'CIRCUIT_OPEN' || svc.recovery_attempts > 0)
+      ? `<button class="primary" onclick="resetCB('${esc(svc.name)}')">Reset Circuit</button>` : '';
+    return `
+      <div class="svc-card">
+        <div class="svc-top">
+          <div>
+            <div class="svc-name">${esc(svc.name)} <span style="color:var(--muted);font-size:11px;font-weight:400;">(${esc(svc.probe_type.toUpperCase())})</span></div>
+            <div class="svc-desc">${esc(svc.description)}</div>
+          </div>
+          <span class="badge badge-${esc(svc.state)}">${esc(svc.state)}</span>
+        </div>
+        <div class="meta-row">
+          <div><div class="meta-label">Uptime</div>${svc.uptime_percent}%</div>
+          <div><div class="meta-label">Latency</div>${svc.last_latency_ms ?? '—'} ms</div>
+          <div><div class="meta-label">CPU / Mem</div>${svc.cpu_percent ?? '—'}% / ${svc.memory_percent ?? '—'}%</div>
+          <div><div class="meta-label">Heals / Loop</div>${svc.total_restarts_by_healer} / ${svc.recovery_attempts}/${svc.max_restart_attempts}</div>
+        </div>
+        <div class="msg">${esc(svc.last_message)} ${svc.is_flapping ? '<strong>[FLAPPING]</strong>' : ''}</div>
+        ${svc.last_diagnosis ? `<div class="msg diag">Diagnosis: ${esc(svc.last_diagnosis)}</div>` : ''}
+        <div class="btn-row">
+          <button onclick="checkOne('${esc(svc.name)}')">Check Now</button>
+          ${resetBtn}
+          ${chaosButtons}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function renderIncidents(incidents) {
+  const body = document.getElementById('incidentsBody');
+  if (!incidents.length) {
+    body.innerHTML = `<tr><td colspan="7" class="empty">No incidents yet. Trigger a fault above to watch self-healing in action!</td></tr>`;
+    return;
+  }
+  body.innerHTML = incidents.map(i => `
+    <tr>
+      <td>#${i.id}</td>
+      <td><code>${esc(i.service_name)}</code></td>
+      <td>${esc(i.failure_type)}${i.is_flapping ? ' <span class="status-pill st-CRITICAL">FLAP</span>' : ''}</td>
+      <td>${i.exit_code ?? '—'}</td>
+      <td><span class="status-pill st-${esc(i.status)}">${esc(i.status)}</span></td>
+      <td>${i.attempt_count}</td>
+      <td>${i.downtime_seconds !== null ? i.downtime_seconds.toFixed(1) + 's' : 'active'}</td>
+    </tr>
+  `).join('');
+}
+
+function renderAlerts(alerts) {
+  const list = document.getElementById('alertsList');
+  if (!alerts.length) {
+    list.innerHTML = `<div class="empty">No alerts emitted yet.</div>`;
+    return;
+  }
+  list.innerHTML = alerts.slice(0, 15).map(a => `
+    <div class="alert-item">
+      <div class="alert-title">
+        <span>${esc(a.title)}</span>
+        <span class="status-pill st-${esc(a.severity)}">${esc(a.severity)}</span>
+      </div>
+      <div class="alert-body">${esc(a.message)}</div>
+    </div>
+  `).join('');
+}
+
+async function refresh() {
+  try {
+    const [overview, incidents, alerts] = await Promise.all([
+      api('/api/overview'),
+      api('/api/incidents?limit=20'),
+      api('/api/alerts?limit=20')
+    ]);
+    document.getElementById('modePill').textContent = overview.mode + ' mode';
+    renderKPIs(overview.summary);
+    renderServices(overview.services, overview.simulator_enabled);
+    renderIncidents(incidents);
+    renderAlerts(alerts);
+  } catch (err) {
+    console.error('Refresh error:', err);
+  }
+}
+
+refresh();
+setInterval(refresh, 2500);
+</script>
+</body>
+</html>

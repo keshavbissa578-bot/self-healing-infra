@@ -1,0 +1,60 @@
+services:
+  demo-api:
+    build: ./demo_apps/demo_api
+    container_name: demo-api
+    ports:
+      - "5001:5001"
+    mem_limit: 256m
+    networks:
+      - healer-net
+
+  demo-worker:
+    build: ./demo_apps/demo_worker
+    container_name: demo-worker
+    ports:
+      - "5002:5002"
+    mem_limit: 192m
+    networks:
+      - healer-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    ports:
+      - "6379:6379"
+    networks:
+      - healer-net
+
+  webhook-sink:
+    build: ./demo_apps/webhook_sink
+    container_name: webhook-sink
+    ports:
+      - "9000:9000"
+    networks:
+      - healer-net
+
+  healer:
+    build: .
+    container_name: healer
+    ports:
+      - "8080:8080"
+    environment:
+      - HEALER_WEBHOOK_URL=http://webhook-sink:9000/alerts
+      - HEALER_CONFIG=config/config.docker.yaml
+    volumes:
+      # Gives the Python monitor access to inspect, read logs, and restart containers
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data:/app/data
+      - ./reports:/app/reports
+      - ./config:/app/config:ro
+    depends_on:
+      - demo-api
+      - demo-worker
+      - redis
+      - webhook-sink
+    networks:
+      - healer-net
+
+networks:
+  healer-net:
+    driver: bridge

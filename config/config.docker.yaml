@@ -1,0 +1,88 @@
+mode: docker
+
+database:
+  path: data/incidents.db
+
+monitor:
+  default_interval_seconds: 5
+  default_timeout_seconds: 3
+  default_retries: 2
+  default_start_period_seconds: 8
+  default_cooldown_seconds: 20
+  log_tail_lines: 30
+  enable_resource_checks: true
+  memory_warn_percent: 80.0
+  cpu_warn_percent: 90.0
+  report_output_dir: reports
+  auto_report_interval_seconds: 0  # 0 disables periodic file dumps
+
+alerting:
+  console: true
+  webhook_url: "${HEALER_WEBHOOK_URL:-http://webhook-sink:9000/alerts}"
+  webhook_timeout_seconds: 5
+  webhook_format: "generic"  # generic | slack | discord
+  cooldown_seconds: 30
+  smtp:
+    enabled: false
+    host: "${HEALER_SMTP_HOST:-}"
+    port: 587
+    username: "${HEALER_SMTP_USER:-}"
+    password: "${HEALER_SMTP_PASSWORD:-}"
+    from_addr: "${HEALER_SMTP_FROM:-}"
+    to_addr: "${HEALER_SMTP_TO:-}"
+    use_tls: true
+
+recovery:
+  max_restart_attempts: 4
+  base_backoff_seconds: 3
+  max_backoff_seconds: 30
+  backoff_multiplier: 2.0
+  flapping_max_failures: 3
+  flapping_window_seconds: 120
+  circuit_breaker_reset_seconds: 180
+
+services:
+  - name: demo-api
+    container_name: demo-api
+    description: "Primary FastAPI customer service with fault-injection endpoints"
+    probe:
+      type: http
+      url: "http://demo-api:5001/health"
+      expected_status: 200
+      timeout_seconds: 3
+    interval_seconds: 5
+    retries: 2
+    start_period_seconds: 8
+    restart_enabled: true
+    max_restart_attempts: 4
+    criticality: high
+
+  - name: demo-worker
+    container_name: demo-worker
+    description: "Background job processor microservice"
+    probe:
+      type: http
+      url: "http://demo-worker:5002/health"
+      expected_status: 200
+      timeout_seconds: 3
+    interval_seconds: 6
+    retries: 2
+    start_period_seconds: 8
+    restart_enabled: true
+    max_restart_attempts: 4
+    criticality: medium
+
+  - name: redis
+    container_name: redis
+    description: "In-memory cache dependency (TCP health check)"
+    probe:
+      type: tcp
+      host: redis
+      port: 6379
+      timeout_seconds: 2
+    interval_seconds: 6
+    retries: 2
+    start_period_seconds: 5
+    restart_enabled: true
+    max_restart_attempts: 3
+    criticality: critical

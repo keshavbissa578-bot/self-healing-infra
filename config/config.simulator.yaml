@@ -1,0 +1,81 @@
+mode: simulator
+
+database:
+  path: data/incidents_sim.db
+
+monitor:
+  default_interval_seconds: 3
+  default_timeout_seconds: 2
+  default_retries: 2
+  default_start_period_seconds: 3
+  default_cooldown_seconds: 10
+  log_tail_lines: 25
+  enable_resource_checks: true
+  memory_warn_percent: 80.0
+  cpu_warn_percent: 90.0
+  report_output_dir: reports
+  auto_report_interval_seconds: 0
+
+alerting:
+  console: true
+  webhook_url: ""
+  webhook_timeout_seconds: 4
+  webhook_format: "generic"
+  cooldown_seconds: 15
+  smtp:
+    enabled: false
+
+recovery:
+  max_restart_attempts: 3
+  base_backoff_seconds: 2
+  max_backoff_seconds: 16
+  backoff_multiplier: 2.0
+  flapping_max_failures: 3
+  flapping_window_seconds: 60
+  circuit_breaker_reset_seconds: 120
+
+services:
+  - name: demo-api
+    container_name: demo-api
+    description: "Primary FastAPI customer service (simulated container)"
+    probe:
+      type: http
+      url: "http://demo-api:5001/health"
+      expected_status: 200
+      timeout_seconds: 2
+    interval_seconds: 3
+    retries: 2
+    start_period_seconds: 3
+    restart_enabled: true
+    max_restart_attempts: 3
+    criticality: high
+
+  - name: demo-worker
+    container_name: demo-worker
+    description: "Background job processor microservice (simulated container)"
+    probe:
+      type: http
+      url: "http://demo-worker:5002/health"
+      expected_status: 200
+      timeout_seconds: 2
+    interval_seconds: 3
+    retries: 2
+    start_period_seconds: 3
+    restart_enabled: true
+    max_restart_attempts: 3
+    criticality: medium
+
+  - name: redis-cache
+    container_name: redis-cache
+    description: "In-memory cache dependency (TCP health check simulation)"
+    probe:
+      type: tcp
+      host: redis
+      port: 6379
+      timeout_seconds: 2
+    interval_seconds: 4
+    retries: 2
+    start_period_seconds: 2
+    restart_enabled: true
+    max_restart_attempts: 3
+    criticality: critical
